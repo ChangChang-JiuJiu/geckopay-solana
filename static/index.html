@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GeckoPay — Pay with Any Solana Token</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background: radial-gradient(circle at top right, #ecfdf5 0%, #f8fafc 45%, #f1f5f9 100%);
+      color: #0f172a;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .pay-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      box-shadow: 0 24px 54px -24px rgba(15, 23, 42, 0.14), 0 4px 12px -4px rgba(15, 23, 42, 0.05);
+    }
+    .tok-pill {
+      border: 1.5px solid #e2e8f0;
+      background: #ffffff;
+      transition: all 0.15s ease;
+    }
+    .tok-pill:hover { border-color: #10b981; background: #f0fdf4; }
+    .tok-pill.active { border-color: #059669; background: #ecfdf5; color: #065f46; font-weight: 700; }
+    .qr-wrap svg { width: 184px; height: 184px; border-radius: 12px; display: block; margin: 0 auto; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+  <!-- Minimalist Header -->
+  <header class="w-full max-w-4xl mx-auto px-4 pt-6 pb-2 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-2xl bg-emerald-600 text-white flex items-center justify-center font-black text-lg shadow-sm">G</div>
+      <div>
+        <div class="font-extrabold text-slate-900 tracking-tight leading-none">GeckoPay</div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Pay with any Solana token · Merchant gets USDC</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2">
+      <div class="inline-flex rounded-full bg-slate-200/70 p-1 text-xs font-semibold">
+        <button id="modeCustomer" class="px-3.5 py-1.5 rounded-full bg-white text-slate-900 shadow-sm transition">Customer Checkout</button>
+        <button id="modeMerchant" class="px-3.5 py-1.5 rounded-full text-slate-600 hover:text-slate-900 transition">Create Invoice</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 py-6">
+    <!-- ==================== MERCHANT INVOICE CREATOR (COLLAPSIBLE) ==================== -->
+    <section id="merchantPanel" class="hidden pay-card rounded-3xl p-6 mb-6">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-extrabold text-slate-900">Create a Fiat-Priced Solana Pay Link</h2>
+          <p class="text-xs text-slate-500">Price in your local currency. Shoppers pay in any Solana token; CoinGecko live FX &amp; liquidity checks run automatically.</p>
+        </div>
+        <button id="copyShareBtn" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">Copy Checkout Link</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+        <div class="md:col-span-2">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Item / Description</label>
+          <input id="mItem" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:outline-none focus:border-emerald-500" value="Specialty Coffee & Pastry" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Local Currency</label>
+          <select id="mCurrency" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:border-emerald-500">
+            <option value="EUR" selected>EUR (€)</option>
+            <option value="USD">USD ($)</option>
+            <option value="GBP">GBP (£)</option>
+            <option value="JPY">JPY (¥)</option>
+            <option value="CNY">CNY (¥)</option>
+            <option value="PHP">PHP (₱)</option>
+            <option value="SGD">SGD (S$)</option>
+            <option value="CAD">CAD (C$)</option>
+            <option value="BRL">BRL (R$)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Price Amount</label>
+          <input id="mAmount" type="number" step="0.5" min="1" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm mono focus:outline-none focus:border-emerald-500" value="42" />
+        </div>
+        <div class="md:col-span-3">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Merchant Settlement Wallet (Solana Address)</label>
+          <input id="mWallet" class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-xs mono focus:outline-none focus:border-emerald-500" value="vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg" />
+        </div>
+        <div class="flex items-end">
+          <button id="applyInvoiceBtn" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold shadow-sm transition">Update Checkout</button>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2 mt-3">
+        <span class="text-xs text-slate-400 self-center">Quick Presets:</span>
+        <button class="preset-btn text-xs px-3 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-700" data-amt="42" data-cur="EUR" data-item="Paris Cafe Brunch">€42 Cafe Brunch</button>
+        <button class="preset-btn text-xs px-3 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-700" data-amt="6800" data-cur="JPY" data-item="Tokyo Ramen & Matcha">¥6,800 Ramen</button>
+        <button class="preset-btn text-xs px-3 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-700" data-amt="2450" data-cur="PHP" data-item="Manila Co-Working Pass">₱2,450 Co-Working</button>
+        <button class="preset-btn text-xs px-3 py-1 rounded-full bg-slate-100 hover:bg-emerald-50 text-slate-700" data-amt="95" data-cur="GBP" data-item="London Concert Ticket">£95 Concert Ticket</button>
+      </div>
+    </section>
+
+    <!-- ==================== CONSUMER CHECKOUT CARD (APPLE-PAY CLEAN) ==================== -->
+    <section class="pay-card rounded-3xl overflow-hidden grid grid-cols-1 md:grid-cols-12">
+      <!-- Left: Bill & Token Selection -->
+      <div class="md:col-span-7 p-6 md:p-8 space-y-6 border-b md:border-b-0 md:border-r border-slate-100">
+        <!-- Merchant Bill Header -->
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Live CoinGecko Checkout
+            </div>
+            <h1 id="billItem" class="text-xl font-extrabold text-slate-900 mt-2">Specialty Coffee &amp; Pastry</h1>
+            <p id="billSettle" class="text-xs text-slate-500 mt-0.5">Merchant receives exact USDC automatically</p>
+          </div>
+          <div class="text-right">
+            <div id="billFiat" class="text-3xl font-black text-slate-900 tracking-tight">€42.00</div>
+            <div id="billUsdc" class="text-xs font-semibold text-emerald-600 mono mt-0.5">≈ -- USDC</div>
+          </div>
+        </div>
+
+        <!-- Token Selector -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <label class="text-xs font-bold uppercase tracking-wider text-slate-500">Choose how to pay</label>
+            <button id="connectPhantomBtn" class="text-xs font-semibold text-emerald-700 hover:text-emerald-600">Connect Wallet / Scan Balance</button>
+          </div>
+          <div id="tokenGrid" class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            <button class="tok-pill active rounded-2xl py-2.5 px-2 text-xs text-center" data-tok="SOL">SOL</button>
+            <button class="tok-pill rounded-2xl py-2.5 px-2 text-xs text-center" data-tok="USDC">USDC</button>
+            <button class="tok-pill rounded-2xl py-2.5 px-2 text-xs text-center" data-tok="BONK">BONK</button>
+            <button class="tok-pill rounded-2xl py-2.5 px-2 text-xs text-center" data-tok="JUP">JUP</button>
+            <button class="tok-pill rounded-2xl py-2.5 px-2 text-xs text-center" data-tok="RAY">RAY</button>
+            <button class="tok-pill rounded-2xl py-2.5 px-2 text-xs text-center" data-tok="WIF">WIF</button>
+          </div>
+          <div class="mt-2.5 flex gap-2">
+            <input id="customTokenInput" class="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs mono focus:outline-none focus:bg-white focus:border-emerald-500" placeholder="Or paste any Solana SPL token mint or symbol..." />
+            <button id="customTokenBtn" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">Quote</button>
+          </div>
+        </div>
+
+        <!-- Optional Wallet Scanner Drawer -->
+        <div id="walletDrawer" class="hidden rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">Check Which Tokens in Your Wallet Can Cover This Bill</span>
+            <button id="useSampleWalletBtn" class="text-[11px] font-semibold text-emerald-700 hover:underline">Try Live Mainnet Wallet</button>
+          </div>
+          <div class="flex gap-2">
+            <input id="walletInput" class="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs mono" placeholder="Paste Solana wallet address..." />
+            <button id="scanWalletBtn" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">Scan</button>
+          </div>
+          <div id="walletResults" class="space-y-1.5 text-xs"></div>
+        </div>
+
+        <!-- Plain-English Liquidity Safety Guard -->
+        <div id="safetyCard" class="rounded-2xl p-4 border bg-emerald-50/70 border-emerald-200">
+          <div class="flex items-center gap-2">
+            <span id="safetyDot" class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+            <span id="safetyHeadline" class="text-sm font-bold text-emerald-900">Calculating live CoinGecko quote...</span>
+          </div>
+          <p id="safetyDetail" class="text-xs text-emerald-800/80 mt-1">Verifying real-time Solana pool depth and fiat FX rate.</p>
+        </div>
+
+        <!-- Live Rate Footnote -->
+        <div class="flex flex-wrap items-center justify-between text-[11px] text-slate-500 mono pt-1 border-t border-slate-100">
+          <span id="fxLine">Fetching CoinGecko FX...</span>
+          <span id="timeLine">--</span>
+        </div>
+      </div>
+
+      <!-- Right: Total Due + Scannable Solana Pay QR -->
+      <div class="md:col-span-5 bg-slate-50/70 p-6 md:p-8 flex flex-col justify-between space-y-5">
+        <div class="text-center space-y-1">
+          <div class="text-xs font-semibold uppercase tracking-wider text-slate-500">You Pay</div>
+          <div id="payTotal" class="text-3xl font-black text-slate-900 mono tracking-tight">--</div>
+          <div id="paySub" class="text-xs text-slate-500">--</div>
+        </div>
+
+        <!-- Live Solana Pay QR -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm text-center">
+          <div id="qrBox" class="qr-wrap min-h-[184px] flex items-center justify-center text-xs text-slate-400">Generating QR...</div>
+          <div class="text-[11px] text-slate-500 mt-2.5 font-medium">Scan with Phantom, Solflare or Backpack</div>
+        </div>
+
+        <!-- Primary Action Buttons -->
+        <div class="space-y-2">
+          <button id="payNowBtn" class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm shadow-sm transition">Pay with Solana Wallet</button>
+          <div class="grid grid-cols-2 gap-2">
+            <a id="jupiterLink" href="#" target="_blank" rel="noreferrer" class="py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs text-center transition">Swap via Jupiter ↗</a>
+            <button id="copyUriBtn" class="py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition">Copy Pay URI</button>
+          </div>
+          <div id="payToast" class="hidden text-center text-xs font-semibold text-emerald-700 pt-1"></div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="text-center text-xs text-slate-400 mt-6">
+      100% live fiat FX &amp; Solana onchain pool data provided by <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" class="text-emerald-700 font-semibold hover:underline">CoinGecko API</a> · Standards-compliant Solana Pay QR
+    </footer>
+  </main>
+
+  <script>
+    const state = {
+      fiatAmount: 42,
+      fiatCurrency: 'EUR',
+      payToken: 'SOL',
+      itemName: 'Specialty Coffee & Pastry',
+      merchantWallet: 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg',
+      lastQuote: null,
+    };
+
+    // Hydrate invoice from shareable URL query params if present
+    const qp = new URLSearchParams(window.location.search);
+    if (qp.get('amount')) state.fiatAmount = Math.max(1, parseFloat(qp.get('amount')) || 42);
+    if (qp.get('currency')) state.fiatCurrency = qp.get('currency').toUpperCase();
+    if (qp.get('item')) state.itemName = qp.get('item');
+    if (qp.get('merchant')) state.merchantWallet = qp.get('merchant');
+    if (qp.get('token')) state.payToken = qp.get('token');
+
+    document.getElementById('mAmount').value = state.fiatAmount;
+    document.getElementById('mCurrency').value = state.fiatCurrency;
+    document.getElementById('mItem').value = state.itemName;
+    document.getElementById('mWallet').value = state.merchantWallet;
+
+    const showToast = (msg) => {
+      const t = document.getElementById('payToast');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      setTimeout(() => t.classList.add('hidden'), 3200);
+    };
+
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+    // Mode toggle (Customer vs Create Invoice)
+    document.getElementById('modeCustomer').onclick = () => {
+      document.getElementById('merchantPanel').classList.add('hidden');
+      document.getElementById('modeCustomer').className = 'px-3.5 py-1.5 rounded-full bg-white text-slate-900 shadow-sm transition';
+      document.getElementById('modeMerchant').className = 'px-3.5 py-1.5 rounded-full text-slate-600 hover:text-slate-900 transition';
+    };
+    document.getElementById('modeMerchant').onclick = () => {
+      document.getElementById('merchantPanel').classList.remove('hidden');
+      document.getElementById('modeMerchant').className = 'px-3.5 py-1.5 rounded-full bg-white text-slate-900 shadow-sm transition';
+      document.getElementById('modeCustomer').className = 'px-3.5 py-1.5 rounded-full text-slate-600 hover:text-slate-900 transition';
+    };
+
+    async function refreshQuote() {
+      const qs = new URLSearchParams({
+        fiat_amount: String(state.fiatAmount),
+        fiat_currency: state.fiatCurrency,
+        pay_token: state.payToken,
+        merchant_wallet: state.merchantWallet,
+        item_name: state.itemName,
+      });
+
+      document.getElementById('payTotal').textContent = '...';
+      try {
+        const res = await fetch(`/api/quote?${qs.toString()}`);
+        const q = await res.json();
+        if (!res.ok) throw new Error(q.detail || `HTTP ${res.status}`);
+        state.lastQuote = q;
+
+        document.getElementById('billItem').textContent = q.item_name;
+        document.getElementById('billFiat').textContent = `${q.fiat_symbol}${Number(q.fiat_amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+        document.getElementById('billUsdc').textContent = `Settles ${q.usdc_settlement_amount.toFixed(2)} USDC`;
+        document.getElementById('billSettle').textContent = `Merchant ${q.merchant_wallet.slice(0, 6)}…${q.merchant_wallet.slice(-4)} receives ${q.usdc_settlement_amount.toFixed(2)} USDC`;
+
+        document.getElementById('payTotal').textContent = `${q.token_amount_formatted} ${q.token_symbol}`;
+        document.getElementById('paySub').textContent = `${q.token_name} · Includes ${q.estimated_slippage_pct.toFixed(2)}% slippage guard`;
+
+        document.getElementById('qrBox').innerHTML = q.qr_svg;
+        document.getElementById('jupiterLink').href = q.jupiter_swap_url;
+        document.getElementById('fxLine').textContent = q.fx_rate_display;
+        document.getElementById('timeLine').textContent = q.generated_at_utc;
+
+        const card = document.getElementById('safetyCard');
+        const dot = document.getElementById('safetyDot');
+        const head = document.getElementById('safetyHeadline');
+        const det = document.getElementById('safetyDetail');
+        head.textContent = q.safety_headline;
+        det.textContent = q.safety_detail;
+
+        if (q.safety_status === 'INSTANT') {
+          card.className = 'rounded-2xl p-4 border bg-emerald-50/70 border-emerald-200';
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+          head.className = 'text-sm font-bold text-emerald-900';
+          det.className = 'text-xs text-emerald-800/80 mt-1';
+        } else if (q.safety_status === 'CAUTION') {
+          card.className = 'rounded-2xl p-4 border bg-amber-50/80 border-amber-200';
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500';
+          head.className = 'text-sm font-bold text-amber-900';
+          det.className = 'text-xs text-amber-800/80 mt-1';
+        } else {
+          card.className = 'rounded-2xl p-4 border bg-rose-50/80 border-rose-200';
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-500';
+          head.className = 'text-sm font-bold text-rose-900';
+          det.className = 'text-xs text-rose-800/80 mt-1';
+        }
+      } catch (err) {
+        document.getElementById('safetyHeadline').textContent = `Quote error: ${err.message}`;
+      }
+    }
+
+    // Popular token pills
+    document.querySelectorAll('.tok-pill').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tok-pill').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.payToken = btn.dataset.tok;
+        document.getElementById('customTokenInput').value = '';
+        refreshQuote();
+      };
+    });
+
+    document.getElementById('customTokenBtn').onclick = () => {
+      const val = document.getElementById('customTokenInput').value.trim();
+      if (!val) return;
+      document.querySelectorAll('.tok-pill').forEach(b => b.classList.remove('active'));
+      state.payToken = val;
+      refreshQuote();
+    };
+
+    document.getElementById('applyInvoiceBtn').onclick = () => {
+      state.fiatAmount = Math.max(0.5, parseFloat(document.getElementById('mAmount').value) || 42);
+      state.fiatCurrency = document.getElementById('mCurrency').value;
+      state.itemName = document.getElementById('mItem').value.trim() || 'Checkout Item';
+      state.merchantWallet = document.getElementById('mWallet').value.trim() || state.merchantWallet;
+      refreshQuote();
+      showToast('Checkout updated with live CoinGecko FX');
+    };
+
+    document.querySelectorAll('.preset-btn').forEach(b => {
+      b.onclick = () => {
+        document.getElementById('mAmount').value = b.dataset.amt;
+        document.getElementById('mCurrency').value = b.dataset.cur;
+        document.getElementById('mItem').value = b.dataset.item;
+        document.getElementById('applyInvoiceBtn').click();
+      };
+    });
+
+    document.getElementById('copyShareBtn').onclick = async () => {
+      const url = `${window.location.origin}/?amount=${encodeURIComponent(state.fiatAmount)}&currency=${encodeURIComponent(state.fiatCurrency)}&item=${encodeURIComponent(state.itemName)}&merchant=${encodeURIComponent(state.merchantWallet)}`;
+      try { await navigator.clipboard.writeText(url); showToast('Shareable checkout link copied!'); }
+      catch { showToast(url); }
+    };
+
+    document.getElementById('copyUriBtn').onclick = async () => {
+      if (!state.lastQuote) return;
+      try { await navigator.clipboard.writeText(state.lastQuote.solana_pay_uri); showToast('Solana Pay URI copied!'); }
+      catch { showToast('Copied URI'); }
+    };
+
+    document.getElementById('payNowBtn').onclick = async () => {
+      if (!state.lastQuote) return;
+      if (window.solana && window.solana.isPhantom) {
+        try {
+          const resp = await window.solana.connect();
+          showToast(`Phantom connected (${resp.publicKey.toString().slice(0, 6)}…) · Ready to settle ${state.lastQuote.usdc_settlement_amount.toFixed(2)} USDC`);
+        } catch {
+          showToast('Phantom connection cancelled');
+        }
+      } else {
+        window.location.href = state.lastQuote.solana_pay_uri;
+        showToast('Launched Solana Pay URI handler — or scan QR with mobile wallet');
+      }
+    };
+
+    // Wallet scanner drawer
+    document.getElementById('connectPhantomBtn').onclick = async () => {
+      const d = document.getElementById('walletDrawer');
+      d.classList.toggle('hidden');
+      if (window.solana && window.solana.isPhantom) {
+        try {
+          const r = await window.solana.connect();
+          document.getElementById('walletInput').value = r.publicKey.toString();
+          scanWallet();
+        } catch {}
+      }
+    };
+
+    document.getElementById('useSampleWalletBtn').onclick = () => {
+      document.getElementById('walletInput').value = 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg';
+      scanWallet();
+    };
+
+    async function scanWallet() {
+      const w = document.getElementById('walletInput').value.trim();
+      if (!w) return;
+      const billUsd = state.lastQuote ? state.lastQuote.usdc_settlement_amount : 45;
+      const box = document.getElementById('walletResults');
+      box.innerHTML = '<div class="text-slate-500">Scanning live Solana mainnet balances &amp; CoinGecko prices...</div>';
+      try {
+        const res = await fetch(`/api/wallet-options/${encodeURIComponent(w)}?bill_usd=${billUsd}`);
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || `HTTP ${res.status}`);
+        box.innerHTML = d.options.map(o => `
+          <div class="flex items-center justify-between bg-white rounded-xl px-3 py-2 border border-slate-200">
+            <div>
+              <span class="font-bold text-slate-900">${esc(o.symbol)}</span>
+              <span class="text-slate-500 mono ml-1.5">${o.balance.toLocaleString()} ($${o.value_usd.toLocaleString()})</span>
+            </div>
+            ${o.can_cover_bill
+              ? `<button class="wallet-pick px-2.5 py-1 rounded-lg bg-emerald-600 text-white font-semibold text-[11px]" data-mint="${esc(o.mint)}">Use ${esc(o.symbol)}</button>`
+              : `<span class="text-[11px] text-slate-400">Short $${o.shortfall_usd.toFixed(2)}</span>`}
+          </div>`).join('');
+        box.querySelectorAll('.wallet-pick').forEach(btn => {
+          btn.onclick = () => {
+            state.payToken = btn.dataset.mint;
+            refreshQuote();
+          };
+        });
+      } catch (err) {
+        box.innerHTML = `<div class="text-rose-600">${esc(err.message)}</div>`;
+      }
+    }
+    document.getElementById('scanWalletBtn').onclick = scanWallet;
+
+    refreshQuote();
+  </script>
+</body>
+</html>

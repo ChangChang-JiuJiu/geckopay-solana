@@ -1,0 +1,26 @@
+[project]
+name = "geckopay-solana"
+version = "0.1.0"
+description = "Pay with Any Solana Token — Fiat-Priced Solana Pay Checkout with Live CoinGecko FX, Liquidity Safety Guard & Instant USDC Settlement"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "httpx>=0.28.0",
+    "pydantic>=2.10.0",
+    "python-dotenv>=1.0.1",
+    "segno>=1.6.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/geckopay"]
